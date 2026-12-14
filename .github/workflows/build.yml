@@ -1,0 +1,52 @@
+name: build-ipa
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare icon
+        run: |
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+          cp icon.png Assets.xcassets/AppIcon.appiconset/icon.png
+          printf '%s\n' '{"info":{"author":"xcode","version":1}}' > Assets.xcassets/Contents.json
+          cat > Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images": [
+              {"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}
+            ],
+            "info": {"author":"xcode","version":1}
+          }
+          JSON
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          xcodebuild -project ShareID.xcodeproj -scheme ShareID -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/ShareID.app
+          ls -la "$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ../ShareID-unsigned.ipa Payload
+          ls -lh ../ShareID-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShareID-ipa
+          path: ShareID-unsigned.ipa
