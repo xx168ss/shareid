@@ -39,11 +39,36 @@ final class AccountStore: ObservableObject {
     @Published var lastFetched: Date?
     @Published var isLoading = false
     @Published var message: String?
+    @Published var purchases: [String: [String]] = [:]
 
     private let snapshotKey = "shareid.snapshot.v2"
+    private let purchaseKey = "shareid.purchases.v1"
 
     init() {
         load()
+        loadPurchases()
+    }
+
+    private func loadPurchases() {
+        if let data = UserDefaults.standard.data(forKey: purchaseKey),
+           let dict = try? JSONDecoder().decode([String: [String]].self, from: data) {
+            purchases = dict
+        }
+    }
+
+    func purchases(for account: String) -> [String] {
+        purchases[account] ?? []
+    }
+
+    func setPurchases(_ list: [String], for account: String) {
+        if list.isEmpty {
+            purchases.removeValue(forKey: account)
+        } else {
+            purchases[account] = list
+        }
+        if let data = try? JSONEncoder().encode(purchases) {
+            UserDefaults.standard.set(data, forKey: purchaseKey)
+        }
     }
 
     private static func decoder() -> JSONDecoder {
@@ -182,6 +207,8 @@ struct RootView: View {
     @State private var query = ""
     @State private var toast: String?
     @State private var toastToken = UUID()
+    @State private var editingAccount: Account?
+    @State private var purchaseDraft = ""
 
     private let filters = ["全部", "美区", "港区", "其他"]
     private let autoTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
@@ -229,6 +256,28 @@ struct RootView: View {
             guard let value = value, !value.isEmpty else { return }
             showToast(value)
             store.message = nil
+        }
+        .alert("记录已购的应用", isPresented: Binding(
+            get: { editingAccount != nil },
+            set: { if !$0 { editingAccount = nil } }
+        )) {
+            TextField("例如 GTA、Minecraft", text: $purchaseDraft)
+            Button("保存") {
+                if let acc = editingAccount {
+                    let parts = purchaseDraft.split(whereSeparator: { ",，、;；\n".contains($0) })
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty }
+                    store.setPurchases(Array(Set(parts)).sorted(), for: acc.account)
+                }
+                editingAccount = nil
+            }
+            Button("清空", role: .destructive) {
+                if let acc = editingAccount { store.setPurchases([], for: acc.account) }
+                editingAccount = nil
+            }
+            Button("取消", role: .cancel) { editingAccount = nil }
+        } message: {
+            Text(editingAccount?.account ?? "")
         }
     }
 
@@ -358,9 +407,16 @@ struct RootView: View {
     private var list: some View {
         LazyVStack(spacing: 14) {
             ForEach(Array(filtered.enumerated()), id: \.element.id) { index, item in
-                AccountCard(index: index + 1, item: item, onCopy: { text, label in
-                    copy(text, label)
-                })
+                AccountCard(
+                    index: index + 1,
+                    item: item,
+                    purchased: store.purchases(for: item.account),
+                    onCopy: { text, label in copy(text, label) },
+                    onEditPurchase: {
+                        purchaseDraft = store.purchases(for: item.account).joined(separator: "、")
+                        editingAccount = item
+                    }
+                )
             }
             if filtered.isEmpty {
                 VStack(spacing: 8) {
@@ -429,7 +485,9 @@ struct RootView: View {
 struct AccountCard: View {
     let index: Int
     let item: Account
+    let purchased: [String]
     let onCopy: (String, String) -> Void
+    let onEditPurchase: () -> Void
 
     private var regionColor: Color {
         switch item.regionLabel {
@@ -469,6 +527,38 @@ struct AccountCard: View {
 
             infoRow(icon: "person.crop.circle.fill", text: item.account, tint: Theme.blue)
             infoRow(icon: "key.fill", text: item.password, tint: Theme.mint)
+
+            Button(action: onEditPurchase) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "bag.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.amber)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("已购应用")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.42))
+                        if purchased.isEmpty {
+                            Text("未登记 · 点此添加")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.5))
+                        } else {
+                            Text(purchased.joined(separator: " · "))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.white)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.3))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.22)))
+            }
+            .buttonStyle(.plain)
 
             HStack(spacing: 10) {
                 copyButton(title: "复制账号", icon: "doc.on.doc", color: Theme.blue) {
