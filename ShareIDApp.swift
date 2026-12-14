@@ -211,6 +211,7 @@ struct RootView: View {
     @State private var purchaseDraft = ""
     @State private var now = Date()
     @State private var lastAutoAttempt = Date.distantPast
+    @State private var tab = 0
 
     private let filters = ["全部", "美区", "港区", "其他"]
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -220,12 +221,17 @@ struct RootView: View {
             background
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
-                    countdownBlock
-                    searchBar
-                    filterRow
-                    noticeLine
-                    list
+                    tabSwitcher
+                    if tab == 0 {
+                        header
+                        countdownBlock
+                        searchBar
+                        filterRow
+                        noticeLine
+                        list
+                    } else {
+                        sitePage
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -284,6 +290,63 @@ struct RootView: View {
             Button("取消", role: .cancel) { editingAccount = nil }
         } message: {
             Text(editingAccount?.account ?? "")
+        }
+    }
+
+    private var tabSwitcher: some View {
+        HStack(spacing: 8) {
+            tabButton(title: "免费共享", index: 0)
+            tabButton(title: "苹果软件站", index: 1)
+        }
+        .padding(.bottom, 20)
+    }
+
+    private func tabButton(title: String, index: Int) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) { tab = index }
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: tab == index ? .bold : .medium))
+                .foregroundColor(.white.opacity(tab == index ? 0.95 : 0.55))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .liquidGlass(tint: tab == index ? Theme.mint : .white, cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sitePage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("苹果软件站")
+                .font(.system(size: 34, weight: .black))
+                .foregroundColor(.white)
+            Text("www.iios.club · 账号 / 游戏分享站")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(.white.opacity(0.42))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("站点状态")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.45))
+                Text("接口被 Cloudflare 拦截（403），本页暂时拉不到积分账号。原站可以正常打开，登录后可用积分兑换。")
+                    .font(.system(size: 14))
+                    .foregroundColor(.white.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
+            Link(destination: URL(string: "https://www.iios.club/")!) {
+                Text("打开苹果软件站")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.blue)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .liquidGlass(tint: Theme.blue, cornerRadius: 14)
+            }
+            Text("已探测到站点接口：/api/user/login、/api/registerCode、/api/apps、/api/points 等；接口放通后可在这里直接列出账号。")
+                .font(.system(size: 12))
+                .foregroundColor(.white.opacity(0.35))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
