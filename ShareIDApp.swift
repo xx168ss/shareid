@@ -219,17 +219,16 @@ struct RootView: View {
         ZStack {
             background
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
                     header
-                    noticeCard
+                    countdownBlock
                     searchBar
                     filterRow
-                    countdownCard
-                    summaryRow
+                    noticeLine
                     list
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
                 .padding(.bottom, 44)
             }
             .refreshable {
@@ -244,7 +243,6 @@ struct RootView: View {
                         .padding(.horizontal, 22)
                         .padding(.vertical, 12)
                         .background(Capsule().fill(Color.black.opacity(0.82)))
-                        .overlay(Capsule().strokeBorder(Theme.mint.opacity(0.5), lineWidth: 1))
                         .padding(.bottom, 28)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -293,86 +291,100 @@ struct RootView: View {
 
     private var background: some View {
         ZStack {
-            LinearGradient(colors: [Theme.bgTop, Theme.bgBottom], startPoint: .top, endPoint: .bottom)
-            Circle().fill(Theme.blue.opacity(0.24)).frame(width: 320, height: 320).blur(radius: 90).offset(x: 150, y: -320)
-            Circle().fill(Theme.mint.opacity(0.14)).frame(width: 280, height: 280).blur(radius: 100).offset(x: -160, y: 340)
-            Circle().fill(Theme.violet.opacity(0.12)).frame(width: 240, height: 240).blur(radius: 90).offset(x: 120, y: 620)
+            LinearGradient(
+                colors: [
+                    Color(red: 0.04, green: 0.045, blue: 0.07),
+                    Color(red: 0.065, green: 0.07, blue: 0.10)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            RadialGradient(colors: [Theme.mint.opacity(0.16), .clear], center: .topTrailing, startRadius: 10, endRadius: 320)
+                .frame(height: 420)
+                .frame(maxHeight: .infinity, alignment: .top)
+            RadialGradient(colors: [Theme.blue.opacity(0.14), .clear], center: .topLeading, startRadius: 10, endRadius: 360)
+                .frame(height: 420)
+                .frame(maxHeight: .infinity, alignment: .top)
         }
         .ignoresSafeArea()
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center) {
                 Text("共享ID")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(LinearGradient(colors: [.white, Theme.mint], startPoint: .leading, endPoint: .trailing))
-                HStack(spacing: 8) {
-                    Circle().fill(Theme.mint).frame(width: 7, height: 7)
-                    Text("美区 \(count("美区")) · 港区 \(count("港区")) · 其他 \(count("其他"))")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white.opacity(0.62))
-                }
-            }
-            Spacer()
-            Button {
-                Task { await store.refresh() }
-            } label: {
-                HStack(spacing: 6) {
-                    if store.isLoading {
-                        ProgressView().tint(.white).scaleEffect(0.7)
-                    } else {
-                        Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 36, weight: .black))
+                    .foregroundColor(.white)
+                Spacer()
+                Button {
+                    Task { await store.refresh() }
+                } label: {
+                    HStack(spacing: 5) {
+                        if store.isLoading {
+                            ProgressView().tint(.white).scaleEffect(0.65)
+                        } else {
+                            Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .bold))
+                        }
+                        Text("刷新").font(.system(size: 13, weight: .semibold))
                     }
-                    Text(store.updatedAt.isEmpty ? "更新" : store.updatedAt)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.85))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .liquidGlass(tint: Theme.mint, cornerRadius: 20)
                 }
-                .foregroundColor(.white)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.09)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                .disabled(store.isLoading)
             }
-            .disabled(store.isLoading)
+            Text("美区 \(count("美区"))  ·  港区 \(count("港区"))  ·  其他 \(count("其他"))")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(.white.opacity(0.42))
         }
+        .padding(.bottom, 26)
     }
 
-    private var noticeCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 20))
-                .foregroundColor(Theme.mint)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("只在 App Store 里登录")
-                    .font(.system(size: 14, weight: .semibold))
+    private var countdownBlock: some View {
+        HStack(alignment: .lastTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("距平台下次更新")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.4))
+                Text(countdownText)
+                    .font(.system(size: 44, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
-                Text("别在「设置」顶部登录 iCloud。下载完就退出，别改密码。")
-                    .font(.system(size: 12.5))
-                    .foregroundColor(.white.opacity(0.62))
-                    .fixedSize(horizontal: false, vertical: true)
+                    .monospacedDigit()
             }
-            Spacer(minLength: 0)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(store.updatedAt.isEmpty ? "等待更新" : "平台 \(store.updatedAt) 更新")
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.55))
+                Text("每 60 分钟")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.32))
+            }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.mint.opacity(0.09)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.mint.opacity(0.22), lineWidth: 1))
+        .padding(.bottom, 24)
     }
 
     private var searchBar: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.4))
-            TextField("", text: $query, prompt: Text("搜索账号").foregroundColor(.white.opacity(0.35)))
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.white.opacity(0.35))
+            TextField("", text: $query, prompt: Text("搜索账号").foregroundColor(.white.opacity(0.3)))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .foregroundColor(.white)
+                .font(.system(size: 15))
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.35))
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.3))
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+        }
+        .padding(.bottom, 16)
     }
 
     private var filterRow: some View {
@@ -382,49 +394,33 @@ struct RootView: View {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { filter = item }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Text(item)
                             Text("\(countFor(item))").opacity(0.55)
                         }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(filter == item ? Theme.bgTop : .white.opacity(0.75))
+                        .font(.system(size: 13, weight: filter == item ? .bold : .medium))
+                        .foregroundColor(.white.opacity(filter == item ? 0.95 : 0.6))
                         .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Capsule().fill(filter == item ? Theme.mint : Color.white.opacity(0.08)))
+                        .liquidGlass(tint: filter == item ? Theme.mint : .white, cornerRadius: 18)
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
+        .padding(.bottom, 12)
     }
 
-    private var countdownCard: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle().fill(Theme.blue.opacity(0.18)).frame(width: 42, height: 42)
-                Image(systemName: "clock.arrow.2.circlepath")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(Theme.blue)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("距平台下次更新")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.5))
-                Text(countdownText)
-                    .font(.system(size: 26, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 3) {
-                Text("每 60 分钟刷新")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.7))
-                Text(store.updatedAt.isEmpty ? "等待更新" : "平台 \(store.updatedAt) 更新")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.4))
-            }
+    private var noticeLine: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 11))
+                .foregroundColor(Theme.mint.opacity(0.8))
+            Text("只在 App Store 登录，别登 iCloud；下载完就退出，别改密码。")
+                .font(.system(size: 12))
+                .foregroundColor(.white.opacity(0.45))
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .padding(.bottom, 16)
     }
 
     private var nextRefresh: Date? {
@@ -445,24 +441,12 @@ struct RootView: View {
         return String(format: "%02d:%02d", remaining / 60, remaining % 60)
     }
 
-    private var summaryRow: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 12)).foregroundColor(Theme.green)
-            Text("当前可用 \(usableCount) 个 · 到点自动刷新")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.white.opacity(0.55))
-            Spacer()
-            if let fetched = store.lastFetched {
-                Text(fetched, style: .time)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.35))
-            }
-        }
-        .padding(.horizontal, 2)
+    private var usableCount: Int {
+        store.accounts.filter { $0.isUsable }.count
     }
 
     private var list: some View {
-        LazyVStack(spacing: 14) {
+        LazyVStack(spacing: 10) {
             ForEach(Array(filtered.enumerated()), id: \.element.id) { index, item in
                 AccountCard(
                     index: index + 1,
@@ -477,10 +461,10 @@ struct RootView: View {
             }
             if filtered.isEmpty {
                 VStack(spacing: 8) {
-                    Image(systemName: "tray").font(.system(size: 34)).foregroundColor(.white.opacity(0.25))
+                    Image(systemName: "tray").font(.system(size: 30)).foregroundColor(.white.opacity(0.18))
                     Text(store.accounts.isEmpty ? "还没有账号，下拉刷新" : "没有匹配的账号")
                         .font(.system(size: 14))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.4))
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 60)
             }
@@ -503,10 +487,6 @@ struct RootView: View {
             if q.isEmpty { return true }
             return item.account.lowercased().contains(q)
         }
-    }
-
-    private var usableCount: Int {
-        store.accounts.filter { $0.isUsable }.count
     }
 
     private func count(_ label: String) -> Int {
@@ -555,67 +535,56 @@ struct AccountCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(String(format: "#%02d", index))
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.35))
+                Text(String(format: "%02d", index))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.28))
                 Text(item.regionLabel)
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(regionColor)
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(regionColor.opacity(0.16)))
-                HStack(spacing: 4) {
-                    Image(systemName: item.isUsable ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(.system(size: 11))
-                    Text(item.status)
-                        .font(.system(size: 11.5, weight: .semibold))
-                }
-                .foregroundColor(item.isUsable ? Theme.green : Theme.amber)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(Capsule().fill((item.isUsable ? Theme.green : Theme.amber).opacity(0.13)))
+                Text(item.status)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(item.isUsable ? Theme.green : Theme.amber)
                 Spacer(minLength: 4)
                 Text(item.checkedAt)
                     .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.32))
+                    .foregroundColor(.white.opacity(0.28))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
+            .padding(.bottom, 14)
 
-            infoRow(icon: "person.crop.circle.fill", text: item.account, tint: Theme.blue)
-            infoRow(icon: "key.fill", text: item.password, tint: Theme.mint)
+            fieldRow(icon: "person.crop.circle", text: item.account, tint: Theme.blue)
+            hairline.padding(.vertical, 10)
+            fieldRow(icon: "key", text: item.password, tint: Theme.mint)
+            hairline.padding(.vertical, 10)
 
             Button(action: onEditPurchase) {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "bag.fill")
-                        .font(.system(size: 14))
-                        .foregroundColor(Theme.amber)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("已购应用")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.42))
-                        if purchased.isEmpty {
-                            Text("未登记 · 点此添加")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(.white.opacity(0.5))
-                        } else {
-                            Text(purchased.joined(separator: " · "))
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.white)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .multilineTextAlignment(.leading)
-                        }
+                HStack(spacing: 10) {
+                    Image(systemName: "bag")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(Theme.amber.opacity(0.9))
+                        .frame(width: 20)
+                    if purchased.isEmpty {
+                        Text("已购应用 · 未登记")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.38))
+                    } else {
+                        Text(purchased.joined(separator: " · "))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.9))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.3))
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.25))
                 }
-                .padding(.horizontal, 12).padding(.vertical, 11)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.22)))
             }
             .buttonStyle(.plain)
+            .padding(.bottom, 14)
 
             HStack(spacing: 10) {
                 copyButton(title: "复制账号", icon: "doc.on.doc", color: Theme.blue) {
@@ -628,18 +597,21 @@ struct AccountCard: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.white.opacity(0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white.opacity(0.045))
         )
     }
 
-    private func infoRow(icon: String, text: String, tint: Color) -> some View {
+    private var hairline: some View {
+        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+    }
+
+    private func fieldRow(icon: String, text: String, tint: Color) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 15)).foregroundColor(tint).frame(width: 22)
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(tint.opacity(0.85))
+                .frame(width: 20)
             Text(text)
                 .font(.system(size: 15, weight: .medium, design: .monospaced))
                 .foregroundColor(.white)
@@ -648,23 +620,60 @@ struct AccountCard: View {
                 .textSelection(.enabled)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.22)))
     }
 
     private func copyButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold))
+                Image(systemName: icon).font(.system(size: 11, weight: .bold))
                 Text(title).font(.system(size: 14, weight: .semibold))
             }
             .foregroundColor(color)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(color.opacity(0.14)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.28), lineWidth: 1))
+            .liquidGlass(tint: color, cornerRadius: 13)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Liquid Glass
+
+struct LiquidGlass: ViewModifier {
+    var tint: Color = .white
+    var cornerRadius: CGFloat = 14
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(LinearGradient(colors: [tint.opacity(0.26), tint.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(LinearGradient(colors: [.white.opacity(0.25), .white.opacity(0.0)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.6), .white.opacity(0.06), tint.opacity(0.4)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: .black.opacity(0.35), radius: 7, x: 0, y: 4)
+            .shadow(color: tint.opacity(0.18), radius: 10, x: 0, y: 0)
+    }
+}
+
+extension View {
+    func liquidGlass(tint: Color = .white, cornerRadius: CGFloat = 14) -> some View {
+        modifier(LiquidGlass(tint: tint, cornerRadius: cornerRadius))
     }
 }
 
