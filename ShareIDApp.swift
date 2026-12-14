@@ -209,9 +209,11 @@ struct RootView: View {
     @State private var toastToken = UUID()
     @State private var editingAccount: Account?
     @State private var purchaseDraft = ""
+    @State private var now = Date()
+    @State private var lastAutoAttempt = Date.distantPast
 
     private let filters = ["全部", "美区", "港区", "其他"]
-    private let autoTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
+    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
@@ -222,6 +224,7 @@ struct RootView: View {
                     noticeCard
                     searchBar
                     filterRow
+                    countdownCard
                     summaryRow
                     list
                 }
@@ -249,8 +252,13 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onReceive(autoTimer) { _ in
-            Task { await store.refresh(silent: true) }
+        .onReceive(ticker) { date in
+            now = date
+            if let next = nextRefresh, date >= next,
+               date.timeIntervalSince(lastAutoAttempt) > 60, !store.isLoading {
+                lastAutoAttempt = date
+                Task { await store.refresh(silent: true) }
+            }
         }
         .onChange(of: store.message) { value in
             guard let value = value, !value.isEmpty else { return }
@@ -388,10 +396,59 @@ struct RootView: View {
         }
     }
 
+    private var countdownCard: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(Theme.blue.opacity(0.18)).frame(width: 42, height: 42)
+                Image(systemName: "clock.arrow.2.circlepath")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Theme.blue)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("距平台下次更新")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.5))
+                Text(countdownText)
+                    .font(.system(size: 26, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("每 60 分钟刷新")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.7))
+                Text(store.updatedAt.isEmpty ? "等待更新" : "平台 \(store.updatedAt) 更新")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    private var nextRefresh: Date? {
+        let parts = store.updatedAt.split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        let cal = Calendar.current
+        var comps = cal.dateComponents([.year, .month, .day], from: now)
+        comps.hour = h
+        comps.minute = m
+        comps.second = 0
+        guard let base = cal.date(from: comps) else { return nil }
+        return base.addingTimeInterval(3600)
+    }
+
+    private var countdownText: String {
+        guard let next = nextRefresh else { return "--:--" }
+        let remaining = max(0, Int(next.timeIntervalSince(now)))
+        return String(format: "%02d:%02d", remaining / 60, remaining % 60)
+    }
+
     private var summaryRow: some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 12)).foregroundColor(Theme.green)
-            Text("当前可用 \(usableCount) 个 · 每 5 分钟自动刷新")
+            Text("当前可用 \(usableCount) 个 · 到点自动刷新")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.white.opacity(0.55))
             Spacer()
