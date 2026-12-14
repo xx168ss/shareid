@@ -85,27 +85,38 @@ final class AccountStore: ObservableObject {
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-        do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            guard let html = String(data: data, encoding: .utf8) else {
-                if !silent { message = "更新失败：页面编码异常" }
-                return
-            }
-            let parsed = Self.parse(html)
-            guard !parsed.accounts.isEmpty else {
-                if !silent { message = "页面里没有找到账号" }
-                return
-            }
-            accounts = parsed.accounts
-            if !parsed.updatedAt.isEmpty { updatedAt = parsed.updatedAt }
-            lastFetched = Date()
-            let snap = Snapshot(updatedAt: updatedAt, fetchedAt: Date(), accounts: parsed.accounts)
-            if let encoded = try? Self.encoder().encode(snap) {
-                UserDefaults.standard.set(encoded, forKey: snapshotKey)
-            }
-            if !silent { message = "已更新 \(parsed.accounts.count) 个账号" }
-        } catch {
+        let (data, error) = await Self.fetch(request)
+        if let error = error {
+            let ns = error as NSError
+            // 任务被系统取消（比如甩动刷新结束时）不算失败，保留现有列表
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
             if !silent { message = "更新失败：\(error.localizedDescription)" }
+            return
+        }
+        guard let data = data, let html = String(data: data, encoding: .utf8) else {
+            if !silent { message = "更新失败：页面编码异常" }
+            return
+        }
+        let parsed = Self.parse(html)
+        guard !parsed.accounts.isEmpty else {
+            if !silent { message = "页面里没有找到账号" }
+            return
+        }
+        accounts = parsed.accounts
+        if !parsed.updatedAt.isEmpty { updatedAt = parsed.updatedAt }
+        lastFetched = Date()
+        let snap = Snapshot(updatedAt: updatedAt, fetchedAt: Date(), accounts: parsed.accounts)
+        if let encoded = try? Self.encoder().encode(snap) {
+            UserDefaults.standard.set(encoded, forKey: snapshotKey)
+        }
+        if !silent { message = "已更新 \(parsed.accounts.count) 个账号" }
+    }
+
+    private static func fetch(_ request: URLRequest) async -> (Data?, Error?) {
+        await withCheckedContinuation { continuation in
+            URLSession.shared.dataTask(with: request) { data, _, error in
+                continuation.resume(returning: (data, error))
+            }.resume()
         }
     }
 
