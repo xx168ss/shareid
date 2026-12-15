@@ -2,16 +2,16 @@
 """
 gen_page.py — 抓上游账号，生成 ShareID 能解析的静态 HTML
 
-GitHub Actions 定时跑本脚本，把结果提交进 docs/，Pages 直接托管。
+用于 GitHub Pages 方案：不需要服务器，不需要 Worker。
+Actions 定时跑本脚本，把结果 commit 到仓库，Pages 直接托管。
 
 输出：
-  docs/index.html    —— 数据源主页（App 指向这里）
-  docs/data.json     —— 结构化数据，排查用
-  docs/seed.json     —— 上次成功的缓存，上游挂了兜底
+  docs/index.html    —— 数据源主页（IPA 指向这里）
+  docs/data.json     —— 同时存一份结构化数据，方便排查
 
 用法：
-  python3 gen_page.py
-  python3 gen_page.py --seed docs/seed.json
+  python3 gen_page.py                 # 抓上游并生成
+  python3 gen_page.py --seed seed.json # 上游挂了用种子
 """
 
 import argparse
@@ -119,7 +119,7 @@ def render(accounts, updated_at, note=""):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="docs")
-    ap.add_argument("--seed", default="docs/seed.json")
+    ap.add_argument("--seed")
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -135,29 +135,30 @@ def main():
             if accs:
                 accounts = accs
                 updated = upd
-                print(f"OK {src} -> {len(accs)} 条")
+                print(f"✓ {src} -> {len(accs)} 条")
                 break
-            print(f"EMPTY {src}", file=sys.stderr)
+            print(f"✗ {src} -> 0 条", file=sys.stderr)
         except Exception as e:
-            print(f"FAIL {src} -> {e}", file=sys.stderr)
+            print(f"✗ {src} -> {e}", file=sys.stderr)
 
     if not accounts and a.seed and os.path.exists(a.seed):
         with open(a.seed, encoding="utf-8") as f:
             data = json.load(f)
         accounts = data.get("accounts", data) if isinstance(data, dict) else data
         note = f"上游不可达，使用上次缓存（{len(accounts)} 条）"
-        print(f"FALLBACK 种子 {len(accounts)} 条")
+        print(f"⚠ 回退到种子 {len(accounts)} 条")
 
     if not accounts:
-        print("error: 没有数据，不覆盖现有页面", file=sys.stderr)
+        print("error: 没有任何数据，不覆盖现有页面", file=sys.stderr)
         return 1
 
     now = datetime.now(TZ)
     if not updated:
         updated = now.strftime("%H:%M")
 
+    html = render(accounts, updated, note)
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(render(accounts, updated, note))
+        f.write(html)
 
     with open(os.path.join(a.out, "data.json"), "w", encoding="utf-8") as f:
         json.dump({
@@ -167,10 +168,11 @@ def main():
             "accounts": accounts,
         }, f, ensure_ascii=False, indent=1)
 
+    # 同时更新种子，下次上游挂了能兜底
     with open(os.path.join(a.out, "seed.json"), "w", encoding="utf-8") as f:
         json.dump({"accounts": accounts}, f, ensure_ascii=False, indent=1)
 
-    print(f"生成 {a.out}/index.html ({len(accounts)} 条, 更新于 {updated})")
+    print(f"生成 {a.out}/index.html  ({len(accounts)} 条, 更新于 {updated})")
     return 0
 
 

@@ -30,6 +30,18 @@ struct Snapshot: Codable {
     let accounts: [Account]
 }
 
+// MARK: - Data source
+
+/// 数据源：按顺序尝试，第一个拿到账号的就用。
+/// 主源是 GitHub Pages 自建源，原站兜底。
+enum DataSource {
+    static let all: [String] = [
+        "https://xx168ss.github.io/shareid/",
+        "https://www.taozi55.com/gongxiang/",
+    ]
+
+}
+
 // MARK: - Store
 
 @MainActor
@@ -105,26 +117,35 @@ final class AccountStore: ObservableObject {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
-        guard let url = URL(string: "https://www.taozi55.com/gongxiang/") else { return }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 20
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-        let (data, error) = await Self.fetch(request)
-        if let error = error {
-            let ns = error as NSError
-            // 任务被系统取消（比如甩动刷新结束时）不算失败，保留现有列表
-            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
-            if !silent { message = "更新失败：\(error.localizedDescription)" }
-            return
+        var parsed: (accounts: [Account], updatedAt: String) = ([], "")
+        var lastError: Error?
+
+        // 按 DataSource.all 顺序逐个尝试，第一个拿到账号的就用
+        for source in DataSource.all {
+            guard let url = URL(string: source) else { continue }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 20
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+            let (data, error) = await Self.fetch(request)
+            if let error = error {
+                let ns = error as NSError
+                // 任务被系统取消（比如甩动刷新结束时）不算失败，保留现有列表
+                if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+                lastError = error
+                continue
+            }
+            guard let data = data, let html = String(data: data, encoding: .utf8) else { continue }
+            let result = Self.parse(html)
+            if result.accounts.isEmpty { continue }
+            parsed = result
+            break
         }
-        guard let data = data, let html = String(data: data, encoding: .utf8) else {
-            if !silent { message = "更新失败：页面编码异常" }
-            return
-        }
-        let parsed = Self.parse(html)
+
         guard !parsed.accounts.isEmpty else {
-            if !silent { message = "页面里没有找到账号" }
+            if !silent {
+                message = lastError.map { "更新失败：\($0.localizedDescription)" } ?? "页面里没有找到账号"
+            }
             return
         }
         accounts = parsed.accounts
